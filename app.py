@@ -2,16 +2,16 @@ import streamlit as st
 import sqlite3
 import pandas as pd
 
-# Connect to DB
+# DB Connection
 conn = sqlite3.connect("database.db")
 
 st.set_page_config(page_title="Food Wastage System", layout="wide")
 st.title("🍱 Local Food Wastage Management System")
 
-# Sidebar menu
+# Sidebar
 menu = st.sidebar.selectbox("Menu", [
     "Dashboard",
-    "View Data",
+    "View Food",
     "SQL Queries"
 ])
 
@@ -25,12 +25,12 @@ if menu == "Dashboard":
     total_providers = pd.read_sql("SELECT COUNT(*) FROM providers", conn).iloc[0,0]
     total_receivers = pd.read_sql("SELECT COUNT(*) FROM receivers", conn).iloc[0,0]
 
-    col1.metric("Total Food Quantity", total_food)
-    col2.metric("Total Providers", total_providers)
-    col3.metric("Total Receivers", total_receivers)
+    col1.metric("Total Food", total_food)
+    col2.metric("Providers", total_providers)
+    col3.metric("Receivers", total_receivers)
 
 # ---------------- VIEW DATA ----------------
-elif menu == "View Data":
+elif menu == "View Food":
     st.subheader("📦 Food Listings")
 
     city = st.selectbox("Filter by City",
@@ -47,13 +47,13 @@ elif menu == "View Data":
 # ---------------- SQL QUERIES ----------------
 elif menu == "SQL Queries":
 
-    st.subheader("📊 Run SQL Queries")
+    st.subheader("📊 SQL Analysis")
 
     query = st.selectbox("Select Query", [
 
         "1. Providers per City",
         "2. Receivers per City",
-        "3. Provider Type Contribution",
+        "3. Provider Contribution",
         "4. Providers in Chennai",
         "5. Top Receiver",
         "6. Total Food",
@@ -64,13 +64,8 @@ elif menu == "SQL Queries":
         "11. Claims per Food",
         "12. Claim Status Count",
         "13. Claim Status %",
-        "14. Top Provider by Successful Claims",
-        "15. Avg Quantity per Receiver",
-        "16. Food per Provider",
-        "17. Top 5 Providers",
-        "18. Most Claimed Meal Type",
-        "19. Unclaimed Food",
-        "20. Providers with No Claims"
+        "14. Top Provider (Successful Claims)",
+        "15. Avg Quantity per Receiver"
     ])
 
     if query == "1. Providers per City":
@@ -79,7 +74,7 @@ elif menu == "SQL Queries":
     elif query == "2. Receivers per City":
         sql = "SELECT City, COUNT(*) FROM receivers GROUP BY City"
 
-    elif query == "3. Provider Type Contribution":
+    elif query == "3. Provider Contribution":
         sql = "SELECT Provider_Type, SUM(Quantity) FROM food_listings GROUP BY Provider_Type ORDER BY SUM(Quantity) DESC"
 
     elif query == "4. Providers in Chennai":
@@ -87,10 +82,10 @@ elif menu == "SQL Queries":
 
     elif query == "5. Top Receiver":
         sql = """
-        SELECT r.Name, COUNT(*) as Total
+        SELECT r.Name, COUNT(*) 
         FROM receivers r
         JOIN claims c ON r.Receiver_ID=c.Receiver_ID
-        GROUP BY r.Name ORDER BY Total DESC LIMIT 1
+        GROUP BY r.Name ORDER BY COUNT(*) DESC LIMIT 1
         """
 
     elif query == "6. Total Food":
@@ -121,7 +116,7 @@ elif menu == "SQL Queries":
         FROM claims GROUP BY Status
         """
 
-    elif query == "14. Top Provider by Successful Claims":
+    elif query == "14. Top Provider (Successful Claims)":
         sql = """
         SELECT f.Provider_ID, COUNT(*)
         FROM claims c
@@ -138,32 +133,6 @@ elif menu == "SQL Queries":
         JOIN claims c ON r.Receiver_ID=c.Receiver_ID
         JOIN food_listings f ON c.Food_ID=f.Food_ID
         GROUP BY r.Name
-        """
-
-    elif query == "16. Food per Provider":
-        sql = "SELECT Provider_ID, SUM(Quantity) FROM food_listings GROUP BY Provider_ID"
-
-    elif query == "17. Top 5 Providers":
-        sql = "SELECT Provider_ID, SUM(Quantity) FROM food_listings GROUP BY Provider_ID ORDER BY SUM(Quantity) DESC LIMIT 5"
-
-    elif query == "18. Most Claimed Meal Type":
-        sql = """
-        SELECT f.Meal_Type, COUNT(*)
-        FROM claims c
-        JOIN food_listings f ON c.Food_ID=f.Food_ID
-        GROUP BY f.Meal_Type ORDER BY COUNT(*) DESC LIMIT 1
-        """
-
-    elif query == "19. Unclaimed Food":
-        sql = "SELECT * FROM food_listings WHERE Food_ID NOT IN (SELECT Food_ID FROM claims)"
-
-    elif query == "20. Providers with No Claims":
-        sql = """
-        SELECT p.Name
-        FROM providers p
-        LEFT JOIN food_listings f ON p.Provider_ID=f.Provider_ID
-        LEFT JOIN claims c ON f.Food_ID=c.Food_ID
-        WHERE c.Claim_ID IS NULL
         """
 
     # Run query
