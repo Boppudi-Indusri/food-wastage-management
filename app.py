@@ -1,146 +1,112 @@
 import streamlit as st
 import sqlite3
 import pandas as pd
+import os
 
-# DB Connection
+# Create DB automatically if not exists
+if not os.path.exists("database.db"):
+    conn = sqlite3.connect("database.db")
+
+    providers = pd.read_csv("data/providers_data.csv")
+    receivers = pd.read_csv("data/receivers_data.csv")
+    food = pd.read_csv("data/food_listings_data.csv")
+    claims = pd.read_csv("data/claims_data.csv")
+
+    providers.to_sql("providers", conn, if_exists="replace", index=False)
+    receivers.to_sql("receivers", conn, if_exists="replace", index=False)
+    food.to_sql("food_listings", conn, if_exists="replace", index=False)
+    claims.to_sql("claims", conn, if_exists="replace", index=False)
+
+    conn.close()
+
 conn = sqlite3.connect("database.db")
 
 st.set_page_config(page_title="Food Wastage System", layout="wide")
 st.title("🍱 Local Food Wastage Management System")
 
-# Sidebar
-menu = st.sidebar.selectbox("Menu", [
-    "Dashboard",
-    "View Food",
-    "SQL Queries"
-])
+menu = st.sidebar.radio("Menu", ["Dashboard", "View Tables", "SQL Queries"])
 
 # ---------------- DASHBOARD ----------------
 if menu == "Dashboard":
-    st.subheader("📊 Overview")
-
     col1, col2, col3 = st.columns(3)
 
-    total_food = pd.read_sql("SELECT SUM(Quantity) FROM food_listings", conn).iloc[0,0]
-    total_providers = pd.read_sql("SELECT COUNT(*) FROM providers", conn).iloc[0,0]
-    total_receivers = pd.read_sql("SELECT COUNT(*) FROM receivers", conn).iloc[0,0]
+    col1.metric("Total Food", pd.read_sql("SELECT SUM(Quantity) FROM food_listings", conn).iloc[0,0])
+    col2.metric("Providers", pd.read_sql("SELECT COUNT(*) FROM providers", conn).iloc[0,0])
+    col3.metric("Receivers", pd.read_sql("SELECT COUNT(*) FROM receivers", conn).iloc[0,0])
 
-    col1.metric("Total Food", total_food)
-    col2.metric("Providers", total_providers)
-    col3.metric("Receivers", total_receivers)
-
-# ---------------- VIEW DATA ----------------
-elif menu == "View Food":
-    st.subheader("📦 Food Listings")
-
-    city = st.selectbox("Filter by City",
-        ["All"] + list(pd.read_sql("SELECT DISTINCT Location FROM food_listings", conn)["Location"])
-    )
-
-    if city == "All":
-        df = pd.read_sql("SELECT * FROM food_listings", conn)
-    else:
-        df = pd.read_sql(f"SELECT * FROM food_listings WHERE Location='{city}'", conn)
-
+# ---------------- VIEW TABLES ----------------
+elif menu == "View Tables":
+    table = st.selectbox("Select Table", ["providers", "receivers", "food_listings", "claims"])
+    df = pd.read_sql(f"SELECT * FROM {table}", conn)
     st.dataframe(df)
 
 # ---------------- SQL QUERIES ----------------
 elif menu == "SQL Queries":
 
-    st.subheader("📊 SQL Analysis")
+    queries = {
+        "1 Providers per City":
+        "SELECT City, COUNT(*) FROM providers GROUP BY City",
 
-    query = st.selectbox("Select Query", [
+        "2 Receivers per City":
+        "SELECT City, COUNT(*) FROM receivers GROUP BY City",
 
-        "1. Providers per City",
-        "2. Receivers per City",
-        "3. Provider Contribution",
-        "4. Providers in Chennai",
-        "5. Top Receiver",
-        "6. Total Food",
-        "7. City with Most Listings",
-        "8. Food Type Distribution",
-        "9. Meal Type Distribution",
-        "10. Expiring Soon",
-        "11. Claims per Food",
-        "12. Claim Status Count",
-        "13. Claim Status %",
-        "14. Top Provider (Successful Claims)",
-        "15. Avg Quantity per Receiver"
-    ])
+        "3 Provider Contribution":
+        "SELECT Provider_Type, SUM(Quantity) FROM food_listings GROUP BY Provider_Type ORDER BY SUM(Quantity) DESC",
 
-    if query == "1. Providers per City":
-        sql = "SELECT City, COUNT(*) FROM providers GROUP BY City"
+        "4 Providers in Chennai":
+        "SELECT Name, Contact FROM providers WHERE City='Chennai'",
 
-    elif query == "2. Receivers per City":
-        sql = "SELECT City, COUNT(*) FROM receivers GROUP BY City"
+        "5 Top Receiver":
+        """SELECT r.Name, COUNT(*) FROM receivers r
+           JOIN claims c ON r.Receiver_ID=c.Receiver_ID
+           GROUP BY r.Name ORDER BY COUNT(*) DESC LIMIT 1""",
 
-    elif query == "3. Provider Contribution":
-        sql = "SELECT Provider_Type, SUM(Quantity) FROM food_listings GROUP BY Provider_Type ORDER BY SUM(Quantity) DESC"
+        "6 Total Food":
+        "SELECT SUM(Quantity) FROM food_listings",
 
-    elif query == "4. Providers in Chennai":
-        sql = "SELECT Name, Contact FROM providers WHERE City='Chennai'"
+        "7 City with Most Listings":
+        "SELECT Location, COUNT(*) FROM food_listings GROUP BY Location ORDER BY COUNT(*) DESC LIMIT 1",
 
-    elif query == "5. Top Receiver":
-        sql = """
-        SELECT r.Name, COUNT(*) 
-        FROM receivers r
-        JOIN claims c ON r.Receiver_ID=c.Receiver_ID
-        GROUP BY r.Name ORDER BY COUNT(*) DESC LIMIT 1
-        """
+        "8 Food Type Distribution":
+        "SELECT Food_Type, COUNT(*) FROM food_listings GROUP BY Food_Type",
 
-    elif query == "6. Total Food":
-        sql = "SELECT SUM(Quantity) FROM food_listings"
+        "9 Meal Type Distribution":
+        "SELECT Meal_Type, COUNT(*) FROM food_listings GROUP BY Meal_Type",
 
-    elif query == "7. City with Most Listings":
-        sql = "SELECT Location, COUNT(*) FROM food_listings GROUP BY Location ORDER BY COUNT(*) DESC LIMIT 1"
+        "10 Expiring Soon":
+        "SELECT Food_Name, Expiry_Date FROM food_listings WHERE Expiry_Date <= DATE('now','+2 days')",
 
-    elif query == "8. Food Type Distribution":
-        sql = "SELECT Food_Type, COUNT(*) FROM food_listings GROUP BY Food_Type"
+        "11 Claims per Food":
+        "SELECT Food_ID, COUNT(*) FROM claims GROUP BY Food_ID",
 
-    elif query == "9. Meal Type Distribution":
-        sql = "SELECT Meal_Type, COUNT(*) FROM food_listings GROUP BY Meal_Type"
+        "12 Claim Status Count":
+        "SELECT Status, COUNT(*) FROM claims GROUP BY Status",
 
-    elif query == "10. Expiring Soon":
-        sql = "SELECT Food_Name, Expiry_Date FROM food_listings WHERE Expiry_Date <= DATE('now','+2 days')"
+        "13 Claim Status %":
+        "SELECT Status, COUNT(*)*100.0/(SELECT COUNT(*) FROM claims) FROM claims GROUP BY Status",
 
-    elif query == "11. Claims per Food":
-        sql = "SELECT Food_ID, COUNT(*) FROM claims GROUP BY Food_ID"
+        "14 Top Provider":
+        """SELECT f.Provider_ID, COUNT(*) FROM claims c
+           JOIN food_listings f ON c.Food_ID=f.Food_ID
+           WHERE c.Status='Completed'
+           GROUP BY f.Provider_ID ORDER BY COUNT(*) DESC LIMIT 1""",
 
-    elif query == "12. Claim Status Count":
-        sql = "SELECT Status, COUNT(*) FROM claims GROUP BY Status"
+        "15 Avg Quantity per Receiver":
+        """SELECT r.Name, AVG(f.Quantity)
+           FROM receivers r
+           JOIN claims c ON r.Receiver_ID=c.Receiver_ID
+           JOIN food_listings f ON c.Food_ID=f.Food_ID
+           GROUP BY r.Name"""
+    }
 
-    elif query == "13. Claim Status %":
-        sql = """
-        SELECT Status,
-        COUNT(*)*100.0/(SELECT COUNT(*) FROM claims)
-        FROM claims GROUP BY Status
-        """
+    selected_query = st.selectbox("Choose Query", list(queries.keys()))
 
-    elif query == "14. Top Provider (Successful Claims)":
-        sql = """
-        SELECT f.Provider_ID, COUNT(*)
-        FROM claims c
-        JOIN food_listings f ON c.Food_ID=f.Food_ID
-        WHERE c.Status='Completed'
-        GROUP BY f.Provider_ID
-        ORDER BY COUNT(*) DESC LIMIT 1
-        """
-
-    elif query == "15. Avg Quantity per Receiver":
-        sql = """
-        SELECT r.Name, AVG(f.Quantity)
-        FROM receivers r
-        JOIN claims c ON r.Receiver_ID=c.Receiver_ID
-        JOIN food_listings f ON c.Food_ID=f.Food_ID
-        GROUP BY r.Name
-        """
-
-    # Run query
-    df = pd.read_sql(sql, conn)
+    df = pd.read_sql(queries[selected_query], conn)
     st.dataframe(df)
 
-    # Chart (optional)
-    try:
-        st.bar_chart(df)
-    except:
-        pass
+    # Chart (if possible)
+    if df.shape[1] >= 2:
+        try:
+            st.bar_chart(df.set_index(df.columns[0]))
+        except:
+            pass

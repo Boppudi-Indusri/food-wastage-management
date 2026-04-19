@@ -13,4 +13,4 @@ receivers.to_sql("receivers", conn, if_exists="replace", index=False)
 food.to_sql("food_listings", conn, if_exists="replace", index=False)
 claims.to_sql("claims", conn, if_exists="replace", index=False)
 
-print("✅ Data Loaded Successfully!")
+print("✅ Database created!")
